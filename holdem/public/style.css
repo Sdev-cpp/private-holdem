@@ -12,7 +12,7 @@
   --felt2: #0f2e2b;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1a1f2b 0%, var(--bg) 70%); color: var(--text);
+html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, #1a1f2b 0%, var(--bg) 70%); color: var(--text);
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px; }
 .hidden { display: none !important; }
 button { font: inherit; cursor: pointer; }
@@ -41,7 +41,7 @@ input { font: inherit; }
 .err { color: var(--danger); margin-top: 12px; min-height: 18px; }
 
 /* ---------- layout ---------- */
-.app { display: grid; grid-template-columns: 1fr 360px; height: 100%; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100vh; overflow: hidden; }
 .table-area { display: flex; flex-direction: column; min-width: 0; }
 .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
 .topbar > * { flex: none; }
@@ -121,7 +121,7 @@ input { font: inherit; }
 .admin label.check input { width: auto; margin: 0; }
 
 /* ---------- action bar ---------- */
-.actions { min-height: 96px; border-top: 1px solid var(--line); padding: 14px 20px; display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,.2); }
+.actions { height: 124px; flex: none; overflow: hidden; border-top: 1px solid var(--line); padding: 14px 20px; display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,.2); }
 .actions .msg { color: var(--muted); }
 .actions .big { min-width: 120px; padding: 14px 18px; font-size: 15px; font-weight: 700; }
 .actions .fold { border-color: #6b2a27; }
@@ -175,3 +175,6 @@ input { font: inherit; }
 .cards-ghost .card .ix .r { font-size: 27px; }
 .cards-ghost .card .ix .s { font-size: 17px; }
 .cards-ghost .card .big-s { font-size: 36px; right: 4px; }
+
+.seat .status .allin { color: #ff4d4d; font-weight: 800; letter-spacing: 1.5px; font-size: 12px; }
+.table-area { overflow: hidden; }

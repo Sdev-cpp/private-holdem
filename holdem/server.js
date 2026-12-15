@@ -32,7 +32,7 @@ const game = new Game(evt => {
   if (evt.chat) {
     chatLog.push(evt.chat);
     if (chatLog.length > 200) chatLog.shift();
-    for (const ws of clients.keys()) send(ws, { type: 'chat', msg: evt.chat });
+    for (const [ws, p] of clients) if (p) send(ws, { type: 'chat', msg: evt.chat });
   }
   scheduleBroadcast();
 });
@@ -83,7 +83,7 @@ wss.on('connection', ws => {
       if (m.token) {
         const q = game.byToken(m.token);
         if (q) {
-          for (const [w, x] of clients) if (x === q && w !== ws) { clients.set(w, null); w.close(); }
+          for (const [w, x] of clients) if (x === q && w !== ws) { send(w, { type: 'replaced' }); clients.set(w, null); w.close(); }
           q.connected = true; q._histNo = -1;
           clients.set(ws, q);
           send(ws, { type: 'joined', token: q.token, chat: chatLog });

@@ -23,11 +23,14 @@ let lastSeedCommit = null, mySeed = '', receivedAt = 0, actionKey = '';
 // ---------------- connection ----------------
 function connect(join) {
   if (window.LocalServer) { ws = window.LocalServer(handle); ws.send(JSON.stringify(join || { type: 'join', name: 'You' })); return; }
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => ws.send(JSON.stringify(join || { type: 'join', token }));
-  ws.onmessage = e => handle(JSON.parse(e.data));
-  ws.onclose = () => { if (token) setTimeout(() => connect(), 1500); };
+  // Only one live connection per page: close any older one so messages never arrive twice.
+  if (ws && ws.close) { const old = ws; ws = null; try { old.close(); } catch {} }
+  const sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  sock.onopen = () => sock.send(JSON.stringify(join || { type: 'join', token }));
+  sock.onmessage = e => { if (sock === ws) handle(JSON.parse(e.data)); };
+  sock.onclose = () => { if (sock === ws && token && !replaced) setTimeout(() => { if (sock === ws) connect(); }, 1500); };
 }
+let replaced = false;
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 
 function handle(m) {
@@ -44,6 +47,7 @@ function handle(m) {
     pump();
   } else if (m.type === 'chat') addChat(m.msg);
   else if (m.type === 'history') { history = m.history; renderHistory(); }
+  else if (m.type === 'replaced') { replaced = true; toast('You opened the table in another tab or window. Reload this page to play here.'); }
   else if (m.type === 'kicked') { store.removeItem('holdem-token'); token = null; alert('You were removed from the table.'); location.reload(); }
 }
 
@@ -91,7 +95,7 @@ async function render(fast) {
   $('#btn-stand').classList.toggle('hidden', !seated);
   $('#btn-sitout').classList.toggle('hidden', !seated);
   $('#btn-sitout').textContent = me.sittingOut ? "I'm back" : 'Sit out';
-  $('#btn-rebuy').classList.toggle('hidden', !(seated && me.chips === 0));
+  $('#btn-rebuy').classList.toggle('hidden', !(seated && me.chips === 0 && !(S.seats[me.seat] && S.seats[me.seat].inHand && H && H.stage !== 'done')));
   $('#btn-straddle').classList.toggle('hidden', !(seated && S.settings.straddle));
   $('#btn-straddle').textContent = me.straddle ? 'Straddle: ON' : 'Straddle: off';
   $('#btn-straddle').classList.toggle('on', !!me.straddle);
@@ -113,7 +117,7 @@ async function render(fast) {
     }
     const acting = live && H.actor === seat;
     let status = '';
-    if (s.allIn && live) status = 'All-in';
+    if (s.allIn && live) status = '<b class="allin">ALL-IN</b>';
     else if (s.folded && live) status = 'Folded';
     else if (s.sittingOut) status = 'Sitting out';
     else if (s.chips === 0 && !s.inHand) status = 'Busted';
@@ -486,6 +490,26 @@ async function animate(P, S, before) {
         bet.animate([{ transform: 'translate(-50%,-50%) scale(1.25)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 220, delay: 300 });
       }
     }
+  }
+
+  // hole cards turned face up (showdown or all-in)
+  if (PH && PH.no === H.no) {
+    const reveal = [];
+    S.seats.forEach((s, i) => {
+      const old = P.seats[i];
+      if (s && old && s.id === old.id && s.cards && old.cards && old.cards[0] === 'back' && s.cards[0] !== 'back') reveal.push(i);
+    });
+    for (const i of reveal) {
+      const els = [...document.querySelectorAll(`.seat[data-seat="${i}"] .cards .card`)];
+      els.forEach(el => el.style.visibility = 'hidden');
+      const backs = els.map(el => { const g = ghost(cardHTML('back'), center(el), 'cards-ghost'); return g; });
+      await Promise.all(backs.map(g => g.animate([{ transform: 'translate(-50%,-50%) scaleX(1)' }, { transform: 'translate(-50%,-50%) scaleX(0)' }], { duration: 120, fill: 'forwards' }).finished));
+      backs.forEach(g => g.remove());
+      Sound.flip();
+      els.forEach(el => { el.style.visibility = ''; el.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 150 }); });
+      await wait(260);
+    }
+    if (reveal.length) await wait(250);
   }
 
   // new board cards slide out face down and flip
