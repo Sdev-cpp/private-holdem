@@ -30,9 +30,12 @@
       <div id="blinds-info" class="pill"></div>
       <div id="hand-info" class="pill muted"></div>
       <div class="spacer"></div>
+      <button id="btn-straddle" class="btn ghost small hidden" title="Post a straddle (2× big blind) whenever you're under the gun">Straddle: off</button>
       <button id="btn-sitout" class="btn ghost small hidden">Sit out</button>
       <button id="btn-rebuy" class="btn ghost small hidden">Rebuy</button>
       <button id="btn-stand" class="btn ghost small hidden">Leave seat</button>
+      <button id="btn-mute" class="btn ghost small" title="Sound on/off">🔊</button>
+      <input id="vol" type="range" min="0" max="1" step="0.05" title="Volume">
     </div>
     <div class="table-wrap">
       <div class="table" id="table">
@@ -45,6 +48,7 @@
           </div>
         </div>
         <div id="seats"></div>
+        <div id="fx"></div>
       </div>
     </div>
     <div id="actions" class="actions"></div>

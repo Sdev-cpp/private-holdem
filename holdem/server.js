@@ -122,6 +122,7 @@ wss.on('connection', ws => {
       case 'sit': err(game.sit(p, Number(m.seat))); break;
       case 'stand': game.stand(p); break;
       case 'sitout': game.setSitOut(p, m.value); break;
+      case 'straddle': game.setStraddle(p, m.value); break;
       case 'rebuy': err(game.rebuy(p)); break;
       case 'act': err(game.act(p, m.action, m.amount)); break;
       case 'chat': {
@@ -133,6 +134,8 @@ wss.on('connection', ws => {
         if (!p.isAdmin) return err('Admin only');
         if (m.op === 'chips') err(game.adminSetChips(m.id, m.amount));
         else if (m.op === 'settings') err(game.adminSettings(m.settings || {}));
+        else if (m.op === 'addbot') err(game.addBot());
+        else if (m.op === 'removebots') game.removeBots();
         else if (m.op === 'kick') {
           for (const [w, x] of clients) if (x && x.id === m.id) { send(w, { type: 'kicked' }); clients.set(w, null); }
           err(game.adminKick(m.id));

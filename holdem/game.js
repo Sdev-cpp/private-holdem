@@ -11,7 +11,7 @@ class Game {
     this.onChange = onChange || (() => {});
     this.players = new Map(); // id -> player
     this.seats = new Array(MAX_SEATS).fill(null);
-    this.settings = { sb: 50, bb: 100, timer: 45, startStack: 10000, paused: false };
+    this.settings = { sb: 50, bb: 100, timer: 45, startStack: 10000, paused: false, straddle: true };
     this.button = -1;
     this.handNo = 0;
     this.hand = null;
@@ -19,7 +19,7 @@ class Game {
     this.next = fair.newServerSeed();
     this.timer = null;
     this.nextHandTimer = null;
-    this.delays = { start: 1500, nextHand: 5000, runout: 1500 };
+    this.delays = { start: 1500, nextHand: 4000, runout: 1500 };
   }
 
   // ---------- players ----------
@@ -28,14 +28,14 @@ class Game {
     const token = crypto.randomBytes(16).toString('hex');
     const p = { id, token, name, isAdmin: !!isAdmin, seat: null, chips: 0, hasStack: false,
       sittingOut: false, connected: true, timeouts: 0, clientSeed: '', rebuys: 0,
-      pendingChips: null, leaveAfterHand: false };
+      pendingChips: null, leaveAfterHand: false, straddle: false };
     this.players.set(id, p);
     return p;
   }
 
   // Save/restore chip counts so a server restart doesn't wipe everyone's stack.
   snapshot() {
-    return { settings: { ...this.settings, paused: false }, players: [...this.players.values()].map(p => ({
+    return { settings: { ...this.settings, paused: false }, players: [...this.players.values()].filter(p => !p.isBot).map(p => ({
       id: p.id, token: p.token, name: p.name, isAdmin: p.isAdmin, hasStack: p.hasStack, rebuys: p.rebuys,
       chips: p.chips + (this.hand && this.hand.stage !== 'done' ? (this.hand.hp.find(h => h.pid === p.id) || { totalBet: 0 }).totalBet : 0),
     })) };
@@ -48,6 +48,59 @@ class Game {
       this.players.set(q.id, { ...q, seat: null, sittingOut: false, connected: false, timeouts: 0, clientSeed: '',
         pendingChips: null, leaveAfterHand: false });
     }
+  }
+
+  // ---------- test bots ----------
+  addBot() {
+    const seat = this.seats.findIndex(x => x === null);
+    if (seat < 0) return 'Table is full';
+    const names = ['Ace', 'Bluff', 'Chip', 'Dan', 'River', 'Nuts', 'Fishy', 'Shark', 'Lucky'];
+    const used = new Set([...this.players.values()].map(p => p.name));
+    const base = names.find(n => !used.has('Bot ' + n)) || 'X' + Math.floor(Math.random() * 1000);
+    const p = this.addPlayer('Bot ' + base, false);
+    p.isBot = true;
+    p.clientSeed = crypto.randomBytes(16).toString('hex');
+    this.chat(null, `${p.name} joined the table`);
+    this.sit(p, seat);
+  }
+
+  removeBots() {
+    for (const p of [...this.players.values()]) if (p.isBot) this.adminKick(p.id);
+  }
+
+  botStrength(h) {
+    const H = this.hand;
+    const val = c => '23456789TJQKA'.indexOf(c[0]) + 2;
+    if (H.board.length === 0) {
+      const [a, b] = h.cards.map(val).sort((x, y) => y - x);
+      if (a === b) return Math.min(1, 0.5 + a / 28);
+      let sc = (a + b) / 28 * 0.6;
+      if (h.cards[0][1] === h.cards[1][1]) sc += 0.06;
+      if (a - b <= 2) sc += 0.04;
+      return sc;
+    }
+    const rank = Hand.solve([...h.cards, ...H.board]).rank;
+    return [0.15, 0.45, 0.65, 0.75, 0.8, 0.85, 0.92, 0.97, 0.99][rank - 1] || 0.1;
+  }
+
+  botAct(p, no) {
+    const H = this.hand;
+    if (!H || H.no !== no || !this.players.has(p.id)) return;
+    const o = this.options(p);
+    if (!o) return;
+    const h = H.hp.find(x => x.pid === p.id);
+    const pot = H.hp.reduce((a, x) => a + x.totalBet, 0);
+    const s = this.botStrength(h) + (Math.random() - 0.5) * 0.15;
+    const r = Math.random();
+    const raiseTo = f => Math.max(o.minTo, Math.min(o.maxTo, Math.round(H.currentBet + f * pot)));
+    if (o.canRaise && s > 0.75 && r < 0.6) return this.act(p, 'raise', raiseTo(0.5 + Math.random()));
+    if (o.toCall === 0) {
+      if (o.canRaise && s > 0.5 && r < 0.4) return this.act(p, 'raise', raiseTo(0.5));
+      return this.act(p, 'check');
+    }
+    const odds = o.toCall / (pot + o.toCall);
+    if (s > odds + 0.15 || (s > 0.35 && r < 0.3)) return this.act(p, 'call');
+    return this.act(p, 'fold');
   }
 
   byName(name) {
@@ -84,6 +137,11 @@ class Game {
     if (this.inHand(p)) { p.leaveAfterHand = true; p.sittingOut = true; this.changed(); return; }
     this.seats[p.seat] = null;
     p.seat = null;
+    this.changed();
+  }
+
+  setStraddle(p, v) {
+    p.straddle = !!v;
     this.changed();
   }
 
@@ -140,6 +198,10 @@ class Game {
       const v = n(s.startStack);
       if (!(v >= 1 && v <= 1e9)) return 'Bad starting stack';
       st.startStack = v;
+    }
+    if (s.straddle !== undefined && !!s.straddle !== st.straddle) {
+      st.straddle = !!s.straddle;
+      this.chat(null, st.straddle ? 'Straddles are now allowed' : 'Straddles are now off');
     }
     if (s.paused !== undefined) {
       st.paused = !!s.paused;
@@ -235,6 +297,19 @@ class Game {
     this.post(hpAt(sbSeat), sb, 'posts SB');
     this.post(hpAt(bbSeat), bb, 'posts BB');
     H.currentBet = bb;
+    // Optional UTG straddle: the player left of the big blind puts in 2x the big blind before the cards.
+    let lastBlind = bbSeat;
+    H.straddleSeat = -1;
+    if (this.settings.straddle && hp.length >= 3) {
+      const utg = this.nextSeat(bbSeat, inHandSeat);
+      const up = this.players.get(this.seats[utg]);
+      const wants = up && (up.isBot ? Math.random() < 0.3 : up.straddle);
+      if (wants && up.chips > 0) {
+        this.post(hpAt(utg), bb * 2, 'posts straddle');
+        H.currentBet = bb * 2; H.minRaise = bb * 2;
+        H.straddleSeat = utg; lastBlind = utg;
+      }
+    }
 
     // Deal two cards each, one at a time, starting left of the button.
     const order = [];
@@ -242,7 +317,7 @@ class Game {
     for (let i = 0; i < hp.length; i++) { s = this.nextSeat(s, inHandSeat); order.push(hpAt(s)); }
     for (let r = 0; r < 2; r++) for (const h of order) h.cards.push(this.draw());
 
-    const first = this.nextSeat(bbSeat, x => inHandSeat(x) && !hpAt(x).allIn);
+    const first = this.nextSeat(lastBlind, x => inHandSeat(x) && !hpAt(x).allIn);
     this.afterAction(first, true);
   }
 
@@ -254,6 +329,8 @@ class Game {
     p.chips -= a; h.streetBet += a; h.totalBet += a;
     if (p.chips === 0) h.allIn = true;
     this.hand.log.push({ street: 'preflop', name: h.name, action: label, amount: a, allIn: h.allIn });
+    this.hand.seq = (this.hand.seq || 0) + 1;
+    this.hand.last = { seat: h.seat, action: label, amount: a };
   }
 
   options(p) {
@@ -309,6 +386,8 @@ class Game {
     } else return 'Bad action';
 
     h.acted = true;
+    H.seq = (H.seq || 0) + 1;
+    H.last = { seat: h.seat, action: type === 'call' && o.toCall === 0 ? 'check' : type, amount: h.streetBet };
     if (type !== 'fold') p.timeouts = 0;
     clearTimeout(this.timer);
     this.afterAction(this.nextSeat(h.seat, s => this.needsAction(s)), false);
@@ -342,6 +421,8 @@ class Game {
     H.deadline = Date.now() + this.settings.timer * 1000;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.onTimeout(seat, H.no), this.settings.timer * 1000);
+    const bp = this.players.get(this.seats[seat]);
+    if (bp && bp.isBot) setTimeout(() => this.botAct(bp, H.no), this.delays.bot ?? (600 + Math.random() * 900 + ((H.seq || 0) <= 3 && H.stage === 'preflop' ? 1500 : 0)));
     this.changed();
   }
 
@@ -364,8 +445,8 @@ class Game {
     const top = H.hp.find(x => x.streetBet === bets[0]);
     const diff = bets[0] - bets[1];
     top.streetBet -= diff; top.totalBet -= diff;
-    this.players.get(top.pid).chips += diff;
-    if (diff > 0) top.allIn = this.players.get(top.pid).chips === 0;
+    const tp = this.players.get(top.pid);
+    if (tp) { tp.chips += diff; top.allIn = tp.chips === 0; }
     H.log.push({ street: H.stage, name: top.name, action: 'uncalled bet returned', amount: diff });
   }
 
@@ -461,6 +542,7 @@ class Game {
       const p = this.players.get(x.pid);
       if (!p) continue;
       if (p.pendingChips !== null) { p.chips = p.pendingChips; p.pendingChips = null; }
+      if (p.isBot && p.chips === 0) { p.chips = this.settings.startStack; p.rebuys++; }
       if (p.leaveAfterHand) {
         p.leaveAfterHand = false;
         if (p.seat !== null && this.seats[p.seat] === p.id) this.seats[p.seat] = null;
@@ -475,7 +557,7 @@ class Game {
     const H = this.hand;
     this.history.unshift({
       no: H.no, time: H.startedAt, sb: H.sb, bb: H.bb,
-      button: H.button, sbSeat: H.sbSeat, bbSeat: H.bbSeat,
+      button: H.button, sbSeat: H.sbSeat, bbSeat: H.bbSeat, straddleSeat: H.straddleSeat,
       players: H.hp.map(x => ({ name: x.name, seat: x.seat, startChips: x.startChips, cards: x.cards, shown: x.shown, pid: x.pid })),
       log: H.log, board: H.board, results: H.results, showdown: H.showdown || [],
       fair: { commit: H.fair.commit, serverSeed: H.fair.serverSeed, clientSeeds: H.fair.clientSeeds, deck: H.deck },
@@ -505,18 +587,18 @@ class Game {
         else if (!h.folded) cards = ['back', 'back'];
       }
       return { seat: s, id: q.id, name: q.name, chips: q.chips, sittingOut: q.sittingOut, connected: q.connected,
-        isAdmin: q.isAdmin, inHand: !!h, folded: h ? h.folded : false, allIn: h ? h.allIn : false,
+        isAdmin: q.isAdmin, isBot: !!q.isBot, inHand: !!h, folded: h ? h.folded : false, allIn: h ? h.allIn : false,
         bet: h ? h.streetBet : 0, cards, rebuys: q.rebuys };
     });
     const pot = H ? H.hp.reduce((a, x) => a + x.totalBet - x.streetBet, 0) : 0;
     return {
-      you: p ? { id: p.id, name: p.name, isAdmin: p.isAdmin, seat: p.seat, chips: p.chips, sittingOut: p.sittingOut, hasStack: p.hasStack } : null,
+      you: p ? { id: p.id, name: p.name, isAdmin: p.isAdmin, seat: p.seat, chips: p.chips, sittingOut: p.sittingOut, hasStack: p.hasStack, straddle: p.straddle } : null,
       settings: this.settings,
       seats,
       hand: H ? {
         no: H.no, stage: H.stage, board: H.board, pot, button: H.button, sbSeat: H.sbSeat, bbSeat: H.bbSeat,
         actor: H.actor, timeLeft: H.actor >= 0 ? Math.max(0, H.deadline - Date.now()) : 0,
-        currentBet: H.currentBet, results: H.results, showdown: H.showdown || null, commit: H.fair.commit,
+        currentBet: H.currentBet, straddleSeat: H.straddleSeat, seq: H.seq || 0, last: H.last || null, results: H.results, showdown: H.showdown || null, commit: H.fair.commit,
       } : null,
       options: p ? this.options(p) : null,
       nextCommit: this.next.commit,
