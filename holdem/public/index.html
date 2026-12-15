@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Private Hold'em</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="login" class="login">
+  <div class="login-card">
+    <div class="brand">♠ Private Hold'em</div>
+    <p class="sub">No Limit Texas Hold'em · one table · 9 seats</p>
+    <label>Nickname<input id="lg-name" maxlength="16" autocomplete="off"></label>
+    <label>Room password<input id="lg-pass" type="password"></label>
+    <details>
+      <summary>I'm the host</summary>
+      <label>Admin password<input id="lg-admin" type="password"></label>
+    </details>
+    <button id="lg-go" class="btn primary wide">Join table</button>
+    <div id="lg-err" class="err"></div>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <main class="table-area">
+    <div class="topbar">
+      <div class="brand small">♠ Private Hold'em</div>
+      <div id="blinds-info" class="pill"></div>
+      <div id="hand-info" class="pill muted"></div>
+      <div class="spacer"></div>
+      <button id="btn-sitout" class="btn ghost small hidden">Sit out</button>
+      <button id="btn-rebuy" class="btn ghost small hidden">Rebuy</button>
+      <button id="btn-stand" class="btn ghost small hidden">Leave seat</button>
+    </div>
+    <div class="table-wrap">
+      <div class="table" id="table">
+        <div class="felt">
+          <div class="felt-logo">PRIVATE HOLD'EM</div>
+          <div class="center">
+            <div id="pot" class="pot"></div>
+            <div id="board" class="board"></div>
+            <div id="result" class="result"></div>
+          </div>
+        </div>
+        <div id="seats"></div>
+      </div>
+    </div>
+    <div id="actions" class="actions"></div>
+  </main>
+
+  <aside class="side">
+    <nav class="tabs">
+      <button data-tab="chat" class="tab active">Chat</button>
+      <button data-tab="history" class="tab">Hand history</button>
+      <button data-tab="fair" class="tab">Fairness</button>
+      <button data-tab="admin" class="tab hidden" id="tab-admin">Admin</button>
+    </nav>
+    <section id="pane-chat" class="pane active">
+      <div id="chat-log" class="chat-log"></div>
+      <form id="chat-form" class="chat-form"><input id="chat-input" maxlength="300" placeholder="Say something…" autocomplete="off"><button class="btn small">Send</button></form>
+    </section>
+    <section id="pane-history" class="pane"><div id="history"></div></section>
+    <section id="pane-fair" class="pane"><div id="fair"></div></section>
+    <section id="pane-admin" class="pane"><div id="admin"></div></section>
+  </aside>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
