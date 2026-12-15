@@ -444,6 +444,15 @@ async function animate(P, S, before) {
   const H = S.hand, PH = P.hand;
   const newHand = !PH || PH.no !== H.no;
   const jobs = [];
+  // Hide anything that is about to be animated in, straight away, so it never flashes up early.
+  if (PH && !newHand && H.board.length > PH.board.length)
+    [...document.querySelectorAll('#board .card')].slice(PH.board.length).forEach(c => c.style.visibility = 'hidden');
+  if (PH && !newHand) S.seats.forEach((s, i) => {
+    const old = P.seats[i];
+    if (s && old && s.id === old.id && s.cards && old.cards && old.cards[0] === 'back' && s.cards[0] !== 'back')
+      document.querySelectorAll(`.seat[data-seat="${i}"] .cards .card`).forEach(el => el.style.visibility = 'hidden');
+  });
+  if (newHand) document.querySelectorAll('.seat .cards .card').forEach(c => c.style.visibility = 'hidden');
 
   // bets swept into the pot when a street ends (or the hand ends)
   const streetChanged = PH && !newHand && (PH.board.length !== H.board.length || (PH.stage !== 'done' && H.stage === 'done'));
